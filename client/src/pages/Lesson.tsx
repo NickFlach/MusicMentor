@@ -1,3 +1,10 @@
+// Declare global interfaces for window
+declare global {
+  interface Window {
+    selectedVoiceCache?: SpeechSynthesisVoice;
+  }
+}
+
 import { useEffect, useState } from "react";
 import { useRoute } from "wouter";
 import { useLesson } from "@/contexts/LessonContext";
@@ -38,25 +45,130 @@ export default function Lesson() {
   const lessonContent = currentLesson ? JSON.parse(currentLesson.contentJson) : { sections: [] };
   const sections = lessonContent.sections || [];
   
-  // Track if voices have been loaded
+  // Track voice loading state and selected voice
   const [voicesLoaded, setVoicesLoaded] = useState(false);
+  const [selectedVoice, setSelectedVoice] = useState<SpeechSynthesisVoice | null>(null);
   
-  // Load voices when component mounts
+  // Load and cache voices when component mounts
   useEffect(() => {
+    // Function to select the best voice
+    const selectBestVoice = () => {
+      try {
+        if (!window.speechSynthesis) return;
+        
+        const voices = window.speechSynthesis.getVoices();
+        if (!voices || voices.length === 0) return;
+        
+        console.log('Available voices count:', voices.length);
+        
+        // Preferred voices in order
+        const preferredVoices = [
+          'Google UK English Female',
+          'Microsoft Zira Desktop',
+          'Samantha',
+          'Victoria',
+          'Karen',
+          'Moira',
+          'Tessa',
+          'Veena',
+          'Fiona'
+        ];
+        
+        // Try to find a preferred voice
+        let voice = null;
+        for (const voiceName of preferredVoices) {
+          const foundVoice = voices.find(v => v.name === voiceName);
+          if (foundVoice) {
+            voice = foundVoice;
+            console.log(`Selected voice: ${voiceName}`);
+            break;
+          }
+        }
+        
+        // If no preferred voice found, try general female voices
+        if (!voice) {
+          const femaleVoice = voices.find(v => 
+            v.name?.includes('female') || 
+            v.name?.includes('woman') || 
+            v.name?.includes('girl') ||
+            v.name?.includes('Samantha') || 
+            v.name?.includes('Victoria') ||
+            v.name?.includes('Karen')
+          );
+          
+          if (femaleVoice) {
+            voice = femaleVoice;
+            console.log(`Selected female voice: ${voice.name}`);
+          }
+        }
+        
+        // Still no voice? Try English voices
+        if (!voice) {
+          const englishVoice = voices.find(v => v.lang?.includes('en'));
+          if (englishVoice) {
+            voice = englishVoice;
+            console.log(`Selected English voice: ${voice.name}`);
+          }
+        }
+        
+        // Last resort - use first available voice
+        if (!voice && voices.length > 0) {
+          voice = voices[0];
+          console.log(`Using default voice: ${voice.name}`);
+        }
+        
+        // Store the selected voice if we found one
+        if (voice) {
+          setSelectedVoice(voice);
+          // Also store in a global variable for easy access
+          (window as any).selectedVoiceCache = voice;
+        }
+        
+        return voice;
+      } catch (error) {
+        console.error('Error selecting voice:', error);
+        return null;
+      }
+    };
+    
+    // Try to load voices immediately
     if ('speechSynthesis' in window) {
-      // Check if voices are already available
       const voices = window.speechSynthesis.getVoices();
-      if (voices.length > 0) {
+      if (voices && voices.length > 0) {
+        selectBestVoice();
         setVoicesLoaded(true);
         console.log('Voices immediately available:', voices.length);
       }
       
-      // Set up event for when voices become available
-      window.speechSynthesis.onvoiceschanged = () => {
-        const availableVoices = window.speechSynthesis.getVoices();
-        console.log('Voices loaded:', availableVoices.length);
-        setVoicesLoaded(true);
+      // Set up event handler for voices becoming available
+      const handleVoicesChanged = () => {
+        try {
+          selectBestVoice();
+          setVoicesLoaded(true);
+        } catch (error) {
+          console.error('Error in voice change handler:', error);
+        }
       };
+      
+      window.speechSynthesis.onvoiceschanged = handleVoicesChanged;
+      
+      // Safety timeout - if voices don't load in 3 seconds, continue anyway
+      const safetyTimeout = setTimeout(() => {
+        if (!voicesLoaded) {
+          console.log('Voice loading timeout - proceeding anyway');
+          setVoicesLoaded(true);
+        }
+      }, 3000);
+      
+      // Cleanup
+      return () => {
+        clearTimeout(safetyTimeout);
+        window.speechSynthesis.onvoiceschanged = null;
+      };
+    } else {
+      // Speech synthesis not supported, but we should still render the UI
+      console.warn('Speech synthesis not supported in this browser');
+      setVoicesLoaded(true);
     }
   }, []);
   
@@ -113,76 +225,124 @@ export default function Lesson() {
     stopRecording();
   };
   
-  // Text-to-speech utility function with enhanced voice quality
+  // Text-to-speech utility function with enhanced voice quality and better stability
   const speak = (text: string, callback?: () => void) => {
-    if ('speechSynthesis' in window) {
-      setIsSpeaking(true);
-      const speech = new SpeechSynthesisUtterance(text);
-      speech.lang = 'en-US';
-      speech.rate = 0.95; // Slightly slower rate for better clarity
-      speech.pitch = 1.2; // Higher pitch for a sweet feminine voice
-      speech.volume = 1;
-      
-      // Get all available voices
-      const voices = window.speechSynthesis.getVoices();
-      console.log("Available voices:", voices.map(v => v.name).join(", "));
-      
-      // Preferred voices in order (based on commonly available high-quality feminine voices)
-      const preferredVoices = [
-        'Google UK English Female',
-        'Microsoft Zira Desktop',
-        'Samantha',
-        'Victoria',
-        'Karen',
-        'Moira',
-        'Tessa',
-        'Veena',
-        'Fiona'
-      ];
-      
-      // Try to find one of our preferred high-quality female voices
-      let selectedVoice = null;
-      for (const voiceName of preferredVoices) {
-        const voice = voices.find(v => v.name === voiceName);
-        if (voice) {
-          selectedVoice = voice;
-          console.log(`Using preferred voice: ${voiceName}`);
-          break;
+    try {
+      if ('speechSynthesis' in window) {
+        // Cancel any ongoing speech first to prevent conflicts
+        window.speechSynthesis.cancel();
+        
+        setIsSpeaking(true);
+        const speech = new SpeechSynthesisUtterance(text);
+        speech.lang = 'en-US';
+        speech.rate = 0.9; // Slightly slower rate for better clarity
+        speech.pitch = 1.1; // Higher pitch for a sweet feminine voice
+        speech.volume = 1;
+        
+        // Get all available voices
+        const voices = window.speechSynthesis.getVoices();
+        
+        // Preferred voices in order (based on commonly available high-quality feminine voices)
+        const preferredVoices = [
+          'Google UK English Female',
+          'Microsoft Zira Desktop',
+          'Samantha',
+          'Victoria',
+          'Karen',
+          'Moira',
+          'Tessa',
+          'Veena',
+          'Fiona'
+        ];
+        
+        // Try to find one of our preferred high-quality female voices
+        let selectedVoice = null;
+        for (const voiceName of preferredVoices) {
+          const voice = voices.find(v => v.name === voiceName);
+          if (voice) {
+            selectedVoice = voice;
+            console.log(`Using preferred voice: ${voiceName}`);
+            break;
+          }
         }
-      }
-      
-      // If no preferred voice found, try general female voices
-      if (!selectedVoice) {
-        selectedVoice = voices.find(voice => 
-          voice.name.includes('female') || 
-          voice.name.includes('woman') || 
-          voice.name.includes('girl') ||
-          voice.name.includes('Samantha') || 
-          voice.name.includes('Victoria') ||
-          voice.name.includes('Karen')
-        );
-      }
-      
-      // Apply the voice if found
-      if (selectedVoice) {
-        speech.voice = selectedVoice;
+        
+        // If no preferred voice found, try general female voices
+        if (!selectedVoice) {
+          selectedVoice = voices.find(voice => 
+            voice.name?.includes('female') || 
+            voice.name?.includes('woman') || 
+            voice.name?.includes('girl') ||
+            voice.name?.includes('Samantha') || 
+            voice.name?.includes('Victoria') ||
+            voice.name?.includes('Karen')
+          );
+        }
+        
+        // Use the cached selected voice if available, otherwise try to find a voice again
+        if (selectedVoice) {
+          speech.voice = selectedVoice;
+          // Store this voice for future use
+          (window as any).selectedVoiceCache = selectedVoice;
+        } else {
+          console.log("Using default voice - no female voice found");
+        }
+        
+        // Handle both successful completion and errors
+        speech.onend = () => {
+          setIsSpeaking(false);
+          if (callback) callback();
+        };
+        
+        speech.onerror = (event) => {
+          console.error('Speech synthesis error:', event);
+          setIsSpeaking(false);
+          if (callback) callback();
+        };
+        
+        // Add a safety timeout in case the onend event doesn't fire
+        const safetyTimeout = setTimeout(() => {
+          if (window.speechSynthesis.speaking) {
+            console.log('Speech safety timeout triggered');
+            window.speechSynthesis.cancel();
+            setIsSpeaking(false);
+            if (callback) callback();
+          }
+        }, 15000); // 15 seconds max for speech
+        
+        // Clean up the safety timeout if speech ends naturally
+        speech.onend = () => {
+          clearTimeout(safetyTimeout);
+          setIsSpeaking(false);
+          if (callback) callback();
+        };
+        
+        window.speechSynthesis.speak(speech);
+        
+        // Chrome and some browsers have an issue where speech gets cut off
+        // This is a workaround to keep the speech synthesis active
+        const utteranceChunks = Math.ceil(text.length / 100);
+        if (utteranceChunks > 1) {
+          const resumeInterval = setInterval(() => {
+            if (!window.speechSynthesis.speaking) {
+              clearInterval(resumeInterval);
+            } else {
+              window.speechSynthesis.pause();
+              window.speechSynthesis.resume();
+            }
+          }, 5000);
+        }
       } else {
-        console.log("Using default voice - no female voice found");
+        console.error('Text-to-speech not supported in this browser');
+        setIsSpeaking(true);
+        setTimeout(() => {
+          setIsSpeaking(false);
+          if (callback) callback();
+        }, 2000);
       }
-      
-      speech.onend = () => {
-        setIsSpeaking(false);
-        if (callback) callback();
-      };
-      
-      window.speechSynthesis.speak(speech);
-    } else {
-      console.error('Text-to-speech not supported in this browser');
-      setIsSpeaking(true);
-      setTimeout(() => {
-        setIsSpeaking(false);
-        if (callback) callback();
-      }, 2000);
+    } catch (error) {
+      console.error('Speech synthesis error:', error);
+      setIsSpeaking(false);
+      if (callback) callback();
     }
   };
 
