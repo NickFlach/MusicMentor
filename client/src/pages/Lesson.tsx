@@ -38,24 +38,40 @@ export default function Lesson() {
   const lessonContent = currentLesson ? JSON.parse(currentLesson.contentJson) : { sections: [] };
   const sections = lessonContent.sections || [];
   
-  // Get progress for current lesson and play introduction
+  // Track if voices have been loaded
+  const [voicesLoaded, setVoicesLoaded] = useState(false);
+  
+  // Load voices when component mounts
   useEffect(() => {
-    if (currentLesson) {
-      const introText = `Welcome to ${currentLesson.title}. I'm Harmonia Vélaquira, your music teacher. ${currentLesson.description} Let's begin our lesson.`;
-      
-      // Need to wait a moment for the voices to load
-      setTimeout(() => {
-        speak(introText);
-      }, 500);
-    }
-    
-    // Load voices when available (needed for some browsers)
     if ('speechSynthesis' in window) {
+      // Check if voices are already available
+      const voices = window.speechSynthesis.getVoices();
+      if (voices.length > 0) {
+        setVoicesLoaded(true);
+        console.log('Voices immediately available:', voices.length);
+      }
+      
+      // Set up event for when voices become available
       window.speechSynthesis.onvoiceschanged = () => {
-        console.log('Voices loaded:', window.speechSynthesis.getVoices().length);
+        const availableVoices = window.speechSynthesis.getVoices();
+        console.log('Voices loaded:', availableVoices.length);
+        setVoicesLoaded(true);
       };
     }
-  }, [currentLesson?.id]);
+  }, []);
+  
+  // Get progress for current lesson and play introduction
+  useEffect(() => {
+    if (currentLesson && voicesLoaded) {
+      // Start introduction with a short delay to ensure UI is ready
+      const introTimer = setTimeout(() => {
+        const introText = `Hello there! I'm Harmonia Vélaquira, your personal music teacher. Welcome to ${currentLesson.title}. ${currentLesson.description} I'm so excited to guide you through this journey of musical discovery. Let's begin our lesson together.`;
+        speak(introText);
+      }, 800);
+      
+      return () => clearTimeout(introTimer);
+    }
+  }, [currentLesson?.id, voicesLoaded]);
   
   // Update progress as user navigates through sections
   useEffect(() => {
@@ -67,17 +83,28 @@ export default function Lesson() {
   
   // Handle recording start
   const handleStartRecording = async () => {
-    const startMsg = `I'm listening. Please play or sing the ${targetNote} note.`;
+    const startMsg = `I'm listening carefully now. Please play or sing the ${targetNote} note with confidence. Take a deep breath, and when you're ready, let the music flow from your heart. I'm excited to hear your beautiful interpretation!`;
     speak(startMsg);
     startRecording();
     
     // Analyze after speech ends and a short recording period
     setTimeout(async () => {
       const analysis = await analyzePitch(targetNote);
-      setFeedback(analysis.feedback);
       
-      // Speak the feedback
-      speak(analysis.feedback);
+      // Enhance the feedback with more encouraging and detailed guidance
+      let enhancedFeedback = analysis.feedback;
+      if (analysis.accuracy > 80) {
+        enhancedFeedback = `Wonderful! ${analysis.feedback} Your pitch is excellent. I can hear the passion in your music!`;
+      } else if (analysis.accuracy > 50) {
+        enhancedFeedback = `That's good progress! ${analysis.feedback} With a little more practice, your sound will be truly magnificent.`;
+      } else {
+        enhancedFeedback = `I appreciate your effort! ${analysis.feedback} Remember that every great musician started somewhere. Let's try again - I know you can do this!`;
+      }
+      
+      setFeedback(enhancedFeedback);
+      
+      // Speak the enhanced feedback
+      speak(enhancedFeedback);
     }, 3000);
   };
   
@@ -86,26 +113,61 @@ export default function Lesson() {
     stopRecording();
   };
   
-  // Text-to-speech utility function
+  // Text-to-speech utility function with enhanced voice quality
   const speak = (text: string, callback?: () => void) => {
     if ('speechSynthesis' in window) {
       setIsSpeaking(true);
       const speech = new SpeechSynthesisUtterance(text);
       speech.lang = 'en-US';
-      speech.rate = 1.0;
-      speech.pitch = 1.1; // Slightly higher pitch for a feminine voice
+      speech.rate = 0.95; // Slightly slower rate for better clarity
+      speech.pitch = 1.2; // Higher pitch for a sweet feminine voice
       speech.volume = 1;
       
-      // Select a feminine voice if available
+      // Get all available voices
       const voices = window.speechSynthesis.getVoices();
-      const femaleVoice = voices.find(voice => 
-        voice.name.includes('female') || 
-        voice.name.includes('woman') || 
-        voice.name.includes('girl')
-      );
+      console.log("Available voices:", voices.map(v => v.name).join(", "));
       
-      if (femaleVoice) {
-        speech.voice = femaleVoice;
+      // Preferred voices in order (based on commonly available high-quality feminine voices)
+      const preferredVoices = [
+        'Google UK English Female',
+        'Microsoft Zira Desktop',
+        'Samantha',
+        'Victoria',
+        'Karen',
+        'Moira',
+        'Tessa',
+        'Veena',
+        'Fiona'
+      ];
+      
+      // Try to find one of our preferred high-quality female voices
+      let selectedVoice = null;
+      for (const voiceName of preferredVoices) {
+        const voice = voices.find(v => v.name === voiceName);
+        if (voice) {
+          selectedVoice = voice;
+          console.log(`Using preferred voice: ${voiceName}`);
+          break;
+        }
+      }
+      
+      // If no preferred voice found, try general female voices
+      if (!selectedVoice) {
+        selectedVoice = voices.find(voice => 
+          voice.name.includes('female') || 
+          voice.name.includes('woman') || 
+          voice.name.includes('girl') ||
+          voice.name.includes('Samantha') || 
+          voice.name.includes('Victoria') ||
+          voice.name.includes('Karen')
+        );
+      }
+      
+      // Apply the voice if found
+      if (selectedVoice) {
+        speech.voice = selectedVoice;
+      } else {
+        console.log("Using default voice - no female voice found");
       }
       
       speech.onend = () => {
@@ -126,7 +188,7 @@ export default function Lesson() {
 
   // Handle play example
   const handlePlayExample = () => {
-    const exampleText = `Here's how to play the ${targetNote} note. Listen carefully to the tone and pitch.`;
+    const exampleText = `Let me demonstrate the beautiful ${targetNote} note for you. Listen carefully to the tone and pitch. Try to feel the vibration and resonance as I play it.`;
     speak(exampleText);
   };
   
@@ -134,7 +196,7 @@ export default function Lesson() {
   const handleNoteClick = (note: string) => {
     setActiveNote(note);
     setTargetNote(note);
-    const feedbackText = `You selected ${note}. Try playing or singing this note.`;
+    const feedbackText = `Wonderful! You've selected the ${note} note. This note has a lovely resonance to it. Try playing or singing this note with a gentle, sustained breath. Feel free to experiment with different dynamics.`;
     setFeedback(feedbackText);
     speak(feedbackText);
   };
