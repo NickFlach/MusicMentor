@@ -8,7 +8,7 @@ import TipSection from "@/components/wallet/TipSection";
 import MicrophoneInput from "@/components/audio/MicrophoneInput";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { ArrowLeft, Play, MusicIcon, Clock } from "lucide-react";
+import { ArrowLeft, Play, MusicIcon, Clock, Mic } from "lucide-react";
 import NotationDisplay from "@/components/music/NotationDisplay";
 import { useQuery } from "@tanstack/react-query";
 import type { Lesson as LessonType, Progress as ProgressType } from "@shared/schema";
