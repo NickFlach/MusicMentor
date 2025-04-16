@@ -158,6 +158,112 @@ export function noteToFrequency(note: string): number {
   return A4 * Math.pow(2, (keyNumber - A4_KEY) / 12);
 }
 
+// Cache for AudioContext to prevent multiple instantiations
+let audioContextInstance: AudioContext | null = null;
+
+/**
+ * Get or create a singleton AudioContext
+ * @returns AudioContext instance
+ */
+function getAudioContext(): AudioContext {
+  if (!audioContextInstance) {
+    try {
+      // Use window for broader browser compatibility
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      audioContextInstance = new AudioContextClass();
+    } catch (e) {
+      console.error('Web Audio API is not supported in this browser', e);
+      throw new Error('Audio playback not supported in this browser');
+    }
+  }
+  
+  // If AudioContext is suspended (e.g., browser needs user interaction), attempt to resume it
+  if (audioContextInstance.state === 'suspended') {
+    audioContextInstance.resume();
+  }
+  
+  return audioContextInstance;
+}
+
+/**
+ * Play a musical note with given parameters
+ * @param note Note name with octave (e.g., 'C4')
+ * @param duration Duration in seconds
+ * @param volume Volume from 0 to 1
+ * @param waveform Oscillator type ('sine', 'square', 'sawtooth', 'triangle')
+ * @returns Promise that resolves when the note finishes playing
+ */
+export function playNote(
+  note: string, 
+  duration: number = 1, 
+  volume: number = 0.5,
+  waveform: OscillatorType = 'sine'
+): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      const frequency = noteToFrequency(note);
+      const audioContext = getAudioContext();
+      
+      // Create oscillator
+      const oscillator = audioContext.createOscillator();
+      oscillator.type = waveform;
+      oscillator.frequency.value = frequency;
+      
+      // Create gain node for volume control
+      const gainNode = audioContext.createGain();
+      gainNode.gain.value = volume;
+      
+      // Smooth attack and release to avoid clicks
+      const now = audioContext.currentTime;
+      const attackTime = 0.05;
+      const releaseTime = 0.1;
+      
+      gainNode.gain.setValueAtTime(0, now);
+      gainNode.gain.linearRampToValueAtTime(volume, now + attackTime);
+      gainNode.gain.setValueAtTime(volume, now + duration - releaseTime);
+      gainNode.gain.linearRampToValueAtTime(0, now + duration);
+      
+      // Connect nodes: oscillator -> gain -> output
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      
+      // Schedule oscillator
+      oscillator.start();
+      oscillator.stop(now + duration);
+      
+      // Resolve the promise when the note finishes
+      oscillator.onended = () => {
+        resolve();
+      };
+      
+    } catch (error) {
+      console.error('Error playing note:', error);
+      resolve(); // Still resolve to prevent hanging promises
+    }
+  });
+}
+
+/**
+ * Play a sequence of notes with a delay between them
+ * @param notes Array of note names with octaves
+ * @param noteDuration Duration of each note in seconds
+ * @param delayBetweenNotes Delay between notes in seconds
+ * @returns Promise that resolves when all notes finish playing
+ */
+export async function playNoteSequence(
+  notes: string[], 
+  noteDuration: number = 0.5, 
+  delayBetweenNotes: number = 0.1
+): Promise<void> {
+  for (const note of notes) {
+    await playNote(note, noteDuration);
+    
+    if (delayBetweenNotes > 0 && notes.indexOf(note) < notes.length - 1) {
+      await new Promise(resolve => setTimeout(resolve, delayBetweenNotes * 1000));
+    }
+  }
+}
+
 /**
  * Format a chord name
  * @param root Root note

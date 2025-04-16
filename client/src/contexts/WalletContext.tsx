@@ -3,6 +3,13 @@ import { ethers } from 'ethers';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 
+// Extend Window interface for Ethereum
+declare global {
+  interface Window {
+    ethereum?: any;
+  }
+}
+
 interface WalletContextState {
   isWalletConnected: boolean;
   walletAddress: string | null;

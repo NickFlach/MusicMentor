@@ -19,6 +19,7 @@ import { ArrowLeft, Play, MusicIcon, Clock, Mic } from "lucide-react";
 import NotationDisplay from "@/components/music/NotationDisplay";
 import { useQuery } from "@tanstack/react-query";
 import type { Lesson as LessonType, Progress as ProgressType } from "@shared/schema";
+import { playNote, playNoteSequence } from "@/lib/music-theory";
 
 export default function Lesson() {
   const [, params] = useRoute('/lesson/:id');
@@ -370,19 +371,55 @@ export default function Lesson() {
     }
   };
 
-  // Handle play example
-  const handlePlayExample = () => {
+  // Handle play example - includes both speech and actual note playback
+  const handlePlayExample = async () => {
+    // First, have Harmonia introduce the note
     const exampleText = `Let me demonstrate the beautiful ${targetNote} note for you. Listen carefully to the tone and pitch. Try to feel the vibration and resonance as I play it.`;
-    speak(exampleText);
+    
+    // Speak and wait for the speech to finish before playing the note
+    speak(exampleText, async () => {
+      try {
+        console.log(`Playing note: ${targetNote}`);
+        
+        // Play the note with a good duration and gentle attack/decay
+        await playNote(targetNote, 2.0, 0.6, 'sine');
+        
+        // After playing the single note, play a small arpeggio to demonstrate the note in context
+        if (targetNote.match(/^[A-G][#b]?\d$/)) {
+          const noteBase = targetNote.replace(/\d+$/, ''); // Get the note without octave
+          const octave = parseInt(targetNote.match(/\d+$/)?.[0] || '4');
+          
+          // Create a simple triad based on the selected note
+          const triad = [`${noteBase}${octave}`, `${noteBase}${octave + 1}`, `${noteBase}${octave + 2}`];
+          await playNoteSequence(triad, 0.5, 0.2);
+        }
+        
+        // Optional follow-up comment after playing
+        speak("That's how it should sound. Now you try!");
+      } catch (error) {
+        console.error("Error playing note:", error);
+        speak("I'm sorry, there was an issue playing the note. Let's continue with our lesson.");
+      }
+    });
   };
   
-  // Handle note click on staff
+  // Handle note click on staff - includes visual update, speech, and brief note playback
   const handleNoteClick = (note: string) => {
+    // Update UI state
     setActiveNote(note);
     setTargetNote(note);
-    const feedbackText = `Wonderful! You've selected the ${note} note. This note has a lovely resonance to it. Try playing or singing this note with a gentle, sustained breath. Feel free to experiment with different dynamics.`;
-    setFeedback(feedbackText);
-    speak(feedbackText);
+    
+    // Play a brief sound of the selected note for immediate feedback
+    playNote(note, 0.7, 0.4, 'sine').catch(error => {
+      console.error("Error playing note preview:", error);
+    });
+    
+    // After a brief delay to let the note sound, have Harmonia speak about it
+    setTimeout(() => {
+      const feedbackText = `Wonderful! You've selected the ${note} note. This note has a lovely resonance to it. Try playing or singing this note with a gentle, sustained breath. Feel free to experiment with different dynamics.`;
+      setFeedback(feedbackText);
+      speak(feedbackText);
+    }, 800);
   };
   
   // Navigate to next section
