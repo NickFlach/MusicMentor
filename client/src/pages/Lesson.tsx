@@ -225,114 +225,137 @@ export default function Lesson() {
     stopRecording();
   };
   
-  // Text-to-speech utility function with enhanced voice quality and better stability
+  // Text-to-speech utility function with enhanced voice quality and stability
   const speak = (text: string, callback?: () => void) => {
     try {
       if ('speechSynthesis' in window) {
-        // Cancel any ongoing speech first to prevent conflicts
-        window.speechSynthesis.cancel();
+        // Safety check - if we're already speaking, don't try to speak again
+        if (window.speechSynthesis.speaking) {
+          console.log('Speech already in progress, waiting...');
+          window.speechSynthesis.cancel(); // Cancel current speech first
+          
+          // Wait a moment before starting new speech
+          setTimeout(() => {
+            setIsSpeaking(false);
+            speak(text, callback); // Try again after a short delay
+          }, 300);
+          return;
+        }
         
         setIsSpeaking(true);
         const speech = new SpeechSynthesisUtterance(text);
         speech.lang = 'en-US';
-        speech.rate = 0.9; // Slightly slower rate for better clarity
-        speech.pitch = 1.1; // Higher pitch for a sweet feminine voice
+        speech.rate = 0.85; // Slightly slower rate for better clarity
+        speech.pitch = 1.05; // Slightly higher pitch for a sweet feminine voice
         speech.volume = 1;
         
-        // Get all available voices
-        const voices = window.speechSynthesis.getVoices();
-        
-        // Preferred voices in order (based on commonly available high-quality feminine voices)
-        const preferredVoices = [
-          'Google UK English Female',
-          'Microsoft Zira Desktop',
-          'Samantha',
-          'Victoria',
-          'Karen',
-          'Moira',
-          'Tessa',
-          'Veena',
-          'Fiona'
-        ];
-        
-        // Try to find one of our preferred high-quality female voices
-        let selectedVoice = null;
-        for (const voiceName of preferredVoices) {
-          const voice = voices.find(v => v.name === voiceName);
-          if (voice) {
-            selectedVoice = voice;
-            console.log(`Using preferred voice: ${voiceName}`);
-            break;
+        // Try to use the cached voice first (from previous successful speech)
+        const cachedVoice = window.selectedVoiceCache;
+        if (cachedVoice) {
+          speech.voice = cachedVoice;
+        } else {
+          // If no cached voice, get available voices and select one
+          const voices = window.speechSynthesis.getVoices();
+          
+          // Preferred voices in order (based on commonly available high-quality feminine voices)
+          const preferredVoices = [
+            'Google UK English Female',
+            'Microsoft Zira Desktop',
+            'Samantha',
+            'Victoria',
+            'Karen',
+            'Moira',
+            'Tessa',
+            'Veena',
+            'Fiona'
+          ];
+          
+          // Try to find one of our preferred high-quality female voices
+          let selectedVoice = null;
+          for (const voiceName of preferredVoices) {
+            const voice = voices.find(v => v.name === voiceName);
+            if (voice) {
+              selectedVoice = voice;
+              console.log(`Using preferred voice: ${voiceName}`);
+              break;
+            }
+          }
+          
+          // If no preferred voice found, try general female voices
+          if (!selectedVoice) {
+            selectedVoice = voices.find(voice => 
+              voice.name?.includes('female') || 
+              voice.name?.includes('woman') || 
+              voice.name?.includes('girl') ||
+              voice.name?.includes('Samantha') || 
+              voice.name?.includes('Victoria') ||
+              voice.name?.includes('Karen')
+            );
+          }
+          
+          // Apply voice if found
+          if (selectedVoice) {
+            speech.voice = selectedVoice;
+            // Cache this voice for future use
+            window.selectedVoiceCache = selectedVoice;
+          } else {
+            console.log("Using default voice - no female voice found");
           }
         }
         
-        // If no preferred voice found, try general female voices
-        if (!selectedVoice) {
-          selectedVoice = voices.find(voice => 
-            voice.name?.includes('female') || 
-            voice.name?.includes('woman') || 
-            voice.name?.includes('girl') ||
-            voice.name?.includes('Samantha') || 
-            voice.name?.includes('Victoria') ||
-            voice.name?.includes('Karen')
-          );
-        }
+        // Set up listeners for speech events
+        let safetyTimeout: ReturnType<typeof setTimeout>;
+        let resumeInterval: ReturnType<typeof setInterval>;
         
-        // Use the cached selected voice if available, otherwise try to find a voice again
-        if (selectedVoice) {
-          speech.voice = selectedVoice;
-          // Store this voice for future use
-          (window as any).selectedVoiceCache = selectedVoice;
-        } else {
-          console.log("Using default voice - no female voice found");
-        }
+        const cleanupSpeech = () => {
+          setIsSpeaking(false);
+          clearTimeout(safetyTimeout);
+          clearInterval(resumeInterval);
+          if (callback) callback();
+        };
         
         // Handle both successful completion and errors
         speech.onend = () => {
-          setIsSpeaking(false);
-          if (callback) callback();
+          cleanupSpeech();
         };
         
         speech.onerror = (event) => {
-          console.error('Speech synthesis error:', event);
-          setIsSpeaking(false);
-          if (callback) callback();
+          console.log('Speech synthesis error, recovering gracefully');
+          cleanupSpeech();
         };
         
         // Add a safety timeout in case the onend event doesn't fire
-        const safetyTimeout = setTimeout(() => {
+        safetyTimeout = setTimeout(() => {
           if (window.speechSynthesis.speaking) {
             console.log('Speech safety timeout triggered');
             window.speechSynthesis.cancel();
-            setIsSpeaking(false);
-            if (callback) callback();
+            cleanupSpeech();
           }
-        }, 15000); // 15 seconds max for speech
+        }, 12000); // 12 seconds max for speech
         
-        // Clean up the safety timeout if speech ends naturally
-        speech.onend = () => {
-          clearTimeout(safetyTimeout);
-          setIsSpeaking(false);
-          if (callback) callback();
-        };
-        
+        // Attempt to speak
         window.speechSynthesis.speak(speech);
         
         // Chrome and some browsers have an issue where speech gets cut off
         // This is a workaround to keep the speech synthesis active
-        const utteranceChunks = Math.ceil(text.length / 100);
-        if (utteranceChunks > 1) {
-          const resumeInterval = setInterval(() => {
+        if (text.length > 50) {
+          resumeInterval = setInterval(() => {
             if (!window.speechSynthesis.speaking) {
               clearInterval(resumeInterval);
             } else {
-              window.speechSynthesis.pause();
-              window.speechSynthesis.resume();
+              try {
+                window.speechSynthesis.pause();
+                window.speechSynthesis.resume();
+              } catch (e) {
+                // Ignore errors from pause/resume
+                clearInterval(resumeInterval);
+              }
             }
           }, 5000);
         }
       } else {
-        console.error('Text-to-speech not supported in this browser');
+        // Fallback for browsers without speech synthesis
+        console.warn('Text-to-speech not supported in this browser');
         setIsSpeaking(true);
         setTimeout(() => {
           setIsSpeaking(false);
@@ -340,7 +363,8 @@ export default function Lesson() {
         }, 2000);
       }
     } catch (error) {
-      console.error('Speech synthesis error:', error);
+      // Catch any unexpected errors
+      console.error('Speech synthesis error, recovering:', error);
       setIsSpeaking(false);
       if (callback) callback();
     }
