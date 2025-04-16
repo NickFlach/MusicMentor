@@ -4,6 +4,8 @@ import {
   progress, type Progress, type InsertProgress,
   tips, type Tip, type InsertTip
 } from "@shared/schema";
+import { db } from "./db";
+import { eq, and } from "drizzle-orm";
 
 // Storage interface definition
 export interface IStorage {
@@ -267,4 +269,213 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+// Database storage implementation
+export class DatabaseStorage implements IStorage {
+  // User operations
+  async getUser(id: number): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
+  }
+  
+  async getUserByWalletAddress(walletAddress: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.walletAddress, walletAddress));
+    return user || undefined;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(insertUser)
+      .returning();
+    return user;
+  }
+  
+  async updateUserWallet(id: number, walletAddress: string): Promise<User | undefined> {
+    const [user] = await db
+      .update(users)
+      .set({ walletAddress })
+      .where(eq(users.id, id))
+      .returning();
+    return user || undefined;
+  }
+
+  // Lesson operations
+  async getLessons(): Promise<Lesson[]> {
+    return db.select().from(lessons).orderBy(lessons.order);
+  }
+
+  async getLesson(id: number): Promise<Lesson | undefined> {
+    const [lesson] = await db.select().from(lessons).where(eq(lessons.id, id));
+    return lesson || undefined;
+  }
+
+  async createLesson(insertLesson: InsertLesson): Promise<Lesson> {
+    const [lesson] = await db
+      .insert(lessons)
+      .values(insertLesson)
+      .returning();
+    return lesson;
+  }
+
+  // Progress operations
+  async getProgressForUser(userId: number): Promise<Progress[]> {
+    return db.select().from(progress).where(eq(progress.userId, userId));
+  }
+
+  async getProgressForLesson(userId: number, lessonId: number): Promise<Progress | undefined> {
+    const [progressEntry] = await db
+      .select()
+      .from(progress)
+      .where(and(
+        eq(progress.userId, userId),
+        eq(progress.lessonId, lessonId)
+      ));
+    return progressEntry || undefined;
+  }
+
+  async createProgress(insertProgress: InsertProgress): Promise<Progress> {
+    const [progressEntry] = await db
+      .insert(progress)
+      .values(insertProgress)
+      .returning();
+    return progressEntry;
+  }
+
+  async updateProgress(id: number, percentComplete: number, completed: boolean): Promise<Progress | undefined> {
+    const now = new Date();
+    const [progressEntry] = await db
+      .update(progress)
+      .set({ 
+        percentComplete, 
+        completed,
+        lastAccessedAt: now 
+      })
+      .where(eq(progress.id, id))
+      .returning();
+    return progressEntry || undefined;
+  }
+
+  // Tip operations
+  async getTipsForUser(userId: number): Promise<Tip[]> {
+    return db.select().from(tips).where(eq(tips.userId, userId));
+  }
+
+  async createTip(insertTip: InsertTip): Promise<Tip> {
+    const [tip] = await db
+      .insert(tips)
+      .values(insertTip)
+      .returning();
+    return tip;
+  }
+
+  // Helper method to seed initial data
+  async seedInitialData() {
+    // Check if we already have lessons
+    const existingLessons = await db.select().from(lessons);
+    if (existingLessons.length > 0) {
+      console.log('Database already seeded, skipping initialization');
+      return;
+    }
+
+    console.log('Seeding initial data...');
+    
+    const sampleLessons: InsertLesson[] = [
+      {
+        title: "Basics of Music Notation",
+        description: "Learn the fundamentals of reading and writing music notation.",
+        durationMinutes: 15,
+        difficulty: "beginner",
+        order: 1,
+        contentJson: JSON.stringify({
+          sections: [
+            {
+              title: "The Musical Staff",
+              content: "The five-line staff is the foundation of written music. Each line and space represents a different pitch.",
+              interactive: true
+            },
+            {
+              title: "Note Values",
+              content: "Notes have different durations, from whole notes to sixteenth notes and beyond.",
+              interactive: true
+            }
+          ]
+        })
+      },
+      {
+        title: "Understanding Scales",
+        description: "Explore major and minor scales and their importance in music.",
+        durationMinutes: 20,
+        difficulty: "beginner",
+        order: 2,
+        contentJson: JSON.stringify({
+          sections: [
+            {
+              title: "Major Scales",
+              content: "Major scales have a bright, happy sound and follow a specific pattern of whole and half steps.",
+              interactive: true
+            },
+            {
+              title: "Minor Scales",
+              content: "Minor scales have a more melancholic sound and come in three varieties: natural, harmonic, and melodic.",
+              interactive: true
+            }
+          ]
+        })
+      },
+      {
+        title: "Chord Construction",
+        description: "Learn how to build and understand different chord types.",
+        durationMinutes: 25,
+        difficulty: "intermediate",
+        order: 3,
+        contentJson: JSON.stringify({
+          sections: [
+            {
+              title: "Triads",
+              content: "Triads are three-note chords built from the root, third, and fifth.",
+              interactive: true
+            },
+            {
+              title: "Seventh Chords",
+              content: "Seventh chords add a fourth note to the triad, creating richer harmonies.",
+              interactive: true
+            }
+          ]
+        })
+      },
+      {
+        title: "Rhythm Fundamentals",
+        description: "Master the basics of rhythm, meter, and time signatures.",
+        durationMinutes: 18,
+        difficulty: "beginner",
+        order: 4,
+        contentJson: JSON.stringify({
+          sections: [
+            {
+              title: "Time Signatures",
+              content: "Time signatures tell you how many beats are in each measure and which note value gets one beat.",
+              interactive: true
+            },
+            {
+              title: "Rhythm Patterns",
+              content: "Learn common rhythm patterns and how to count them properly.",
+              interactive: true
+            }
+          ]
+        })
+      }
+    ];
+    
+    // Insert all lessons at once
+    await db.insert(lessons).values(sampleLessons);
+    console.log('Initial data seeding complete');
+  }
+}
+
+// Initialize the storage with the database implementation
+export const storage = new DatabaseStorage();
