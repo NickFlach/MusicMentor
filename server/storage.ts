@@ -82,7 +82,9 @@ export class MemStorage implements IStorage {
     const user: User = { 
       ...insertUser, 
       id, 
-      createdAt: now 
+      createdAt: now,
+      walletAddress: insertUser.walletAddress ?? null,
+      experienceLevel: insertUser.experienceLevel ?? null
     };
     this.users.set(id, user);
     return user;
@@ -132,7 +134,9 @@ export class MemStorage implements IStorage {
     const progress: Progress = { 
       ...insertProgress, 
       id, 
-      lastAccessedAt: now 
+      lastAccessedAt: now,
+      percentComplete: insertProgress.percentComplete ?? null,
+      completed: insertProgress.completed ?? null
     };
     this.progress.set(id, progress);
     return progress;

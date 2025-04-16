@@ -38,14 +38,23 @@ export default function Lesson() {
   const lessonContent = currentLesson ? JSON.parse(currentLesson.contentJson) : { sections: [] };
   const sections = lessonContent.sections || [];
   
-  // Get progress for current lesson
+  // Get progress for current lesson and play introduction
   useEffect(() => {
-    // Play introduction audio
-    const introTimer = setTimeout(() => {
-      setIsSpeaking(false);
-    }, 5000);
+    if (currentLesson) {
+      const introText = `Welcome to ${currentLesson.title}. I'm Harmonia Vélaquira, your music teacher. ${currentLesson.description} Let's begin our lesson.`;
+      
+      // Need to wait a moment for the voices to load
+      setTimeout(() => {
+        speak(introText);
+      }, 500);
+    }
     
-    return () => clearTimeout(introTimer);
+    // Load voices when available (needed for some browsers)
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => {
+        console.log('Voices loaded:', window.speechSynthesis.getVoices().length);
+      };
+    }
   }, [currentLesson?.id]);
   
   // Update progress as user navigates through sections
@@ -58,14 +67,17 @@ export default function Lesson() {
   
   // Handle recording start
   const handleStartRecording = async () => {
-    setIsSpeaking(true);
+    const startMsg = `I'm listening. Please play or sing the ${targetNote} note.`;
+    speak(startMsg);
     startRecording();
     
-    // Simulate analysis after a short delay
+    // Analyze after speech ends and a short recording period
     setTimeout(async () => {
       const analysis = await analyzePitch(targetNote);
       setFeedback(analysis.feedback);
-      setIsSpeaking(false);
+      
+      // Speak the feedback
+      speak(analysis.feedback);
     }, 3000);
   };
   
@@ -74,18 +86,57 @@ export default function Lesson() {
     stopRecording();
   };
   
+  // Text-to-speech utility function
+  const speak = (text: string, callback?: () => void) => {
+    if ('speechSynthesis' in window) {
+      setIsSpeaking(true);
+      const speech = new SpeechSynthesisUtterance(text);
+      speech.lang = 'en-US';
+      speech.rate = 1.0;
+      speech.pitch = 1.1; // Slightly higher pitch for a feminine voice
+      speech.volume = 1;
+      
+      // Select a feminine voice if available
+      const voices = window.speechSynthesis.getVoices();
+      const femaleVoice = voices.find(voice => 
+        voice.name.includes('female') || 
+        voice.name.includes('woman') || 
+        voice.name.includes('girl')
+      );
+      
+      if (femaleVoice) {
+        speech.voice = femaleVoice;
+      }
+      
+      speech.onend = () => {
+        setIsSpeaking(false);
+        if (callback) callback();
+      };
+      
+      window.speechSynthesis.speak(speech);
+    } else {
+      console.error('Text-to-speech not supported in this browser');
+      setIsSpeaking(true);
+      setTimeout(() => {
+        setIsSpeaking(false);
+        if (callback) callback();
+      }, 2000);
+    }
+  };
+
   // Handle play example
   const handlePlayExample = () => {
-    setIsSpeaking(true);
-    // In a real implementation, this would play an audio sample
-    setTimeout(() => setIsSpeaking(false), 2000);
+    const exampleText = `Here's how to play the ${targetNote} note. Listen carefully to the tone and pitch.`;
+    speak(exampleText);
   };
   
   // Handle note click on staff
   const handleNoteClick = (note: string) => {
     setActiveNote(note);
     setTargetNote(note);
-    setFeedback(`You selected ${note}. Try playing or singing this note.`);
+    const feedbackText = `You selected ${note}. Try playing or singing this note.`;
+    setFeedback(feedbackText);
+    speak(feedbackText);
   };
   
   // Navigate to next section
