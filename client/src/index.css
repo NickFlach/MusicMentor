@@ -1,0 +1,166 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 220 13% 13%;
+    --foreground: 0 0% 98%;
+    
+    --card: 222 13% 15%;
+    --card-foreground: 0 0% 98%;
+    
+    --popover: 222 13% 15%;
+    --popover-foreground: 0 0% 98%;
+    
+    --primary: 212 48% 25%;
+    --primary-foreground: 210 40% 98%;
+    
+    --secondary: 174 55% 55%;
+    --secondary-foreground: 222 47% 11%;
+    
+    --muted: 223 13% 20%;
+    --muted-foreground: 215 16% 70%;
+    
+    --accent: 267 37% 47%;
+    --accent-foreground: 210 40% 98%;
+    
+    --destructive: 0 62% 50%;
+    --destructive-foreground: 210 40% 98%;
+    
+    --border: 212 40% 20%;
+    --input: 212 30% 20%;
+    --ring: 174 55% 55%;
+    
+    --chart-1: 174 55% 55%;
+    --chart-2: 267 37% 47%;
+    --chart-3: 212 48% 25%;
+    --chart-4: 210 40% 60%;
+    --chart-5: 187 100% 60%;
+    
+    --sidebar-background: 222 47% 11%;
+    --sidebar-foreground: 0 0% 98%;
+    --sidebar-primary: 212 48% 25%;
+    --sidebar-primary-foreground: 210 40% 98%;
+    --sidebar-accent: 174 55% 55%;
+    --sidebar-accent-foreground: 222 47% 11%;
+    --sidebar-border: 212 40% 20%;
+    --sidebar-ring: 174 55% 55%;
+    
+    --radius: 0.5rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply font-sans antialiased bg-background text-foreground;
+  }
+  
+  @font-face {
+    font-family: 'Quicksand';
+    src: url('https://fonts.googleapis.com/css2?family=Quicksand:wght@300;400;500;600&display=swap');
+    font-weight: 300 600;
+    font-style: normal;
+  }
+  
+  @font-face {
+    font-family: 'Cinzel';
+    src: url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&display=swap');
+    font-weight: 400 600;
+    font-style: normal;
+  }
+}
+
+@layer components {
+  .music-note {
+    @apply absolute text-secondary animate-float opacity-0;
+    animation: float-note 8s linear infinite;
+  }
+  
+  .bg-pattern {
+    background-image: radial-gradient(circle at center, hsl(var(--primary) / 0.1) 2px, transparent 0);
+    background-size: 24px 24px;
+  }
+  
+  .glow-text {
+    text-shadow: 0 0 8px hsl(var(--secondary) / 0.8);
+  }
+  
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  
+  .hide-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  
+  .audio-wave span {
+    @apply inline-block w-[3px] h-5 mr-[1px] bg-secondary/80;
+    animation: wave 0.5s ease-in-out infinite;
+    animation-delay: calc(var(--i) * 0.1s);
+  }
+  
+  .character-animation {
+    @apply relative rounded-full bg-primary border border-secondary/30 flex items-center justify-center overflow-hidden animate-pulse-slow;
+  }
+  
+  .circle-visualizer {
+    transform-origin: center;
+  }
+}
+
+@layer utilities {
+  .animate-float {
+    animation: float 3s ease-in-out infinite;
+  }
+  
+  .animate-pulse-slow {
+    animation: pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+  
+  .animate-glow {
+    animation: glow 2s ease-in-out infinite alternate;
+  }
+  
+  .animate-spin-slow {
+    animation: spin 10s linear infinite;
+  }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+@keyframes glow {
+  0% { 
+    filter: drop-shadow(0 0 2px rgba(126, 224, 255, 0.6)) drop-shadow(0 0 6px rgba(78, 205, 196, 0.4)); 
+  }
+  100% { 
+    filter: drop-shadow(0 0 5px rgba(126, 224, 255, 0.8)) drop-shadow(0 0 15px rgba(78, 205, 196, 0.6)); 
+  }
+}
+
+@keyframes wave {
+  0% { transform: scaleY(1); }
+  50% { transform: scaleY(0.5); }
+  100% { transform: scaleY(1); }
+}
+
+@keyframes float-note {
+  0% { transform: translateY(20px) rotate(0deg); opacity: 0; }
+  10% { opacity: 0.8; }
+  90% { opacity: 0.6; }
+  100% { transform: translateY(-100px) rotate(20deg); opacity: 0; }
+}
+
+@keyframes dash {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
